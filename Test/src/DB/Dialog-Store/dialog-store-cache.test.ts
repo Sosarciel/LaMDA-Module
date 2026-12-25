@@ -5,6 +5,20 @@ import { sleep } from "@zwa73/utils";
 import { DBCache, DBCacheKH } from "@sosraciel-lamda/dialog-store/dist/DBCache";
 import { TestLightData, TestHeavyData, TestMessageExt, TestConversationExt, TestAnchorExt, createTestConversation, createTestMessage, createTestAnchor, setupTestDb, teardownTestDb } from "./Util";
 
+/**轮询等待条件成立
+ * @param check   - 条件检查
+ * @param timeout - 超时毫秒
+ * @returns 条件是否在超时前成立
+ */
+const waitUntil = async (check: () => boolean, timeout = 3000): Promise<boolean> => {
+    const deadline = Date.now() + timeout;
+    while (!check()) {
+        if (Date.now() > deadline) return false;
+        await sleep(10);
+    }
+    return true;
+};
+
 describe("Dialog-Store 缓存同步 测试", () => {
     let manager: DBManager;
 
@@ -429,6 +443,76 @@ describe("Dialog-Store 缓存同步 测试", () => {
             expect(DBCache.hasCache(branchKey)).toBe(true);
             expect(DBCache.peekCache(rootKey)).toEqual([parentMessage.data.message_id]);
             expect(DBCache.peekCache(branchKey)).toEqual([childMessage.data.message_id]);
+        });
+    });
+
+    describe("时间戳缓存同步测试", () => {
+        test("14. 本地 set 后 updated_at 立即可用, 数据库通知到达后被校准", async () => {
+            const testConversation = createTestConversation<TestConversationExt>({
+                light_data: { sender_type: 'user' }
+            });
+            await DialogStore.setConversation(testConversation);
+            const cacheKey = DBCacheKH.getConversationKey(testConversation.data.conversation_id);
+
+            // set 通知中的 hook 本地造 updated_at, set 返回时即可用; created_at 只来自数据库快照
+            const immediateCached = DBCache.peekCache(cacheKey) as ConversationStruct<TestConversationExt> | undefined;
+            expect(immediateCached?.data.updated_at).toBeDefined();
+
+            const dbRow = await DialogStore.getConversation(testConversation.data.conversation_id, { ignoreCache: true });
+            // 等数据库快照通知到达, 缓存时间戳被数据库真实值校准
+            const synced = await waitUntil(() => {
+                const current = DBCache.peekCache(cacheKey) as ConversationStruct<TestConversationExt> | undefined;
+                return current?.data.created_at === dbRow?.data.created_at
+                    && current?.data.updated_at === dbRow?.data.updated_at;
+            });
+            expect(synced).toBe(true);
+            const cached = DBCache.peekCache(cacheKey) as ConversationStruct<TestConversationExt> | undefined;
+            expect(cached?.data.created_at).toBe(dbRow?.data.created_at);
+            expect(cached?.data.updated_at).toBe(dbRow?.data.updated_at);
+        });
+
+        test("15. 同值 set 被 hash 去重后, 缓存 updated_at 仍应刷新", async () => {
+            // 创建锚点
+            const testAnchor = createTestAnchor<TestAnchorExt>({
+                light_data: { sender_type: 'user', status: 'active' }
+            });
+            await DialogStore.setAnchor(testAnchor);
+            const cacheKey = DBCacheKH.getAnchorKey(testAnchor.data.anchor_id);
+
+            // 等首次数据库快照到达, created_at 只由数据库快照写入
+            const ready = await waitUntil(() => {
+                const current = DBCache.peekCache(cacheKey) as AnchorStruct<TestAnchorExt> | undefined;
+                return current?.data.created_at !== undefined;
+            });
+            expect(ready).toBe(true);
+            const initialCached = DBCache.peekCache(cacheKey) as AnchorStruct<TestAnchorExt> | undefined;
+            const initialUpdatedAt = initialCached?.data.updated_at;
+            const initialCreatedAt = initialCached?.data.created_at;
+            expect(initialUpdatedAt).toBeDefined();
+
+            await sleep(100);
+
+            // 内容相同的 set: data_hash 相同, 但数据库触发器仍会刷新 updated_at
+            const sameAnchor = createTestAnchor<TestAnchorExt>({
+                anchor_id: testAnchor.data.anchor_id,
+                light_data: { sender_type: 'user', status: 'active' }
+            });
+            await DialogStore.setAnchor(sameAnchor);
+
+            // set 通知会本地造 updated_at(或数据库快照先到); 两种结果都应晚于旧值
+            const advanced = await waitUntil(() => {
+                const current = DBCache.peekCache(cacheKey) as AnchorStruct<TestAnchorExt> | undefined;
+                return Date.parse(current?.data.updated_at ?? '') > Date.parse(initialUpdatedAt ?? '');
+            });
+            expect(advanced).toBe(true);
+            const dbRow = await DialogStore.getAnchor(testAnchor.data.anchor_id, { ignoreCache: true });
+            const cached = DBCache.peekCache(cacheKey) as AnchorStruct<TestAnchorExt> | undefined;
+
+            expect(dbRow?.data.updated_at).not.toBe(initialUpdatedAt);
+            expect(cached?.data.updated_at).toBeDefined();
+            expect(cached?.data.updated_at).not.toBe(initialUpdatedAt);
+            expect(Date.parse(cached?.data.updated_at ?? '')).toBeGreaterThan(Date.parse(initialUpdatedAt ?? ''));
+            expect(cached?.data.created_at).toBe(initialCreatedAt);
         });
     });
 });

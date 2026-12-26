@@ -14,19 +14,11 @@ describe("Dialog-Domain 消息查询 测试", () => {
         await teardownTestDb(manager);
     }, 30000);
 
-    test("1. getPathMessageList 应按旧到新返回路径并支持 limit", async () => {
+    test("1. getPathMessageList 应按由近及远(Store 顺序)返回路径并支持 limit", async () => {
         const conv = createTestConversation();
         const convId = conv.data.conversation_id;
         await DialogStore.setConversation(conv);
 
-        // 首条占位消息(根层兄弟统计应排除它)
-        const first = await MessageModel.create({
-            message_id: `${convId}_first_message`,
-            conversation_id: convId,
-            sender_id: "char",
-            sender_type: "char",
-            content: "first",
-        });
         const root = await MessageModel.create({
             conversation_id: convId,
             sender_id: "user",
@@ -40,15 +32,22 @@ describe("Dialog-Domain 消息查询 测试", () => {
             sender_type: "char",
             content: "child",
         });
+        const soloRoot = await MessageModel.create({
+            conversation_id: convId,
+            sender_id: "user",
+            sender_type: "user",
+            content: "solo root",
+        });
 
         const all = await MessageModel.getPathMessageList({
             conversationId: convId,
             messageId: child.getMessageId(),
             limit: 10,
         });
+        // 忠实透传 Store 顺序: 由近及远
         expect(all.map((m) => m.getMessageId())).toEqual([
-            root.getMessageId(),
             child.getMessageId(),
+            root.getMessageId(),
         ]);
 
         const limited = await MessageModel.getPathMessageList({
@@ -58,16 +57,16 @@ describe("Dialog-Domain 消息查询 测试", () => {
         });
         expect(limited.map((m) => m.getMessageId())).toEqual([child.getMessageId()]);
 
-        // 占位消息本身也在路径上
-        const firstPath = await MessageModel.getPathMessageList({
+        // 独立的根消息路径只包含自身
+        const soloPath = await MessageModel.getPathMessageList({
             conversationId: convId,
-            messageId: first.getMessageId(),
+            messageId: soloRoot.getMessageId(),
             limit: 10,
         });
-        expect(firstPath.map((m) => m.getMessageId())).toEqual([first.getMessageId()]);
+        expect(soloPath.map((m) => m.getMessageId())).toEqual([soloRoot.getMessageId()]);
     });
 
-    test("2. getSiblingInfoMap / getChildCountMap 应匹配树结构", async () => {
+    test("2. getMessageChoiceIdList 应匹配树结构", async () => {
         const conv = createTestConversation();
         const convId = conv.data.conversation_id;
         await DialogStore.setConversation(conv);
@@ -103,18 +102,6 @@ describe("Dialog-Domain 消息查询 测试", () => {
             sender_type: "char",
             content: "childA2",
         });
-
-        const idList = [rootA.getMessageId(), rootB.getMessageId(), childA1.getMessageId(), childA2.getMessageId()];
-        const siblingInfo = await MessageModel.getSiblingInfoMap({ conversationId: convId, messageIdList: idList });
-        expect(siblingInfo[rootA.getMessageId()]).toEqual({ index: 0, total: 2 });
-        expect(siblingInfo[rootB.getMessageId()]).toEqual({ index: 1, total: 2 });
-        expect(siblingInfo[childA1.getMessageId()]).toEqual({ index: 0, total: 2 });
-        expect(siblingInfo[childA2.getMessageId()]).toEqual({ index: 1, total: 2 });
-
-        const counts = await MessageModel.getChildCountMap(idList);
-        expect(counts[rootA.getMessageId()]).toBe(2);
-        expect(counts[rootB.getMessageId()]).toBe(0);
-        expect(counts[childA1.getMessageId()]).toBe(0);
 
         const rootChoices = await MessageModel.getMessageChoiceIdList(convId, null);
         expect(rootChoices).toEqual([rootA.getMessageId(), rootB.getMessageId()]);

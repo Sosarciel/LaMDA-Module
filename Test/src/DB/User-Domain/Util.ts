@@ -1,6 +1,5 @@
 import { DBManager } from "@sosraciel-lamda/postgresql-manager";
-import { UserDomain } from "@sosraciel-lamda/user-domain";
-import { DBCache } from "@sosraciel-lamda/user-domain/dist/DBCache";
+import { DBCache, UserDataStore } from "@sosraciel-lamda/user-domain";
 import type { JObject } from "@zwa73/utils";
 import { PG_PORT } from "@/src/Constant";
 
@@ -12,7 +11,7 @@ export type TestParams = {
     preferred_account: string[];
 } & JObject;
 
-/**测试用 UserData 扩展字段 */
+/**测试用 UserModel 扩展字段 */
 export type TestUserDataExt = {
     /**扩展轻量字段 */
     u_light: {
@@ -40,13 +39,13 @@ export const setupTestDb = async (): Promise<DBManager> => {
     const result = await manager.client.query("SELECT 1");
     expect(result.rowCount).toBe(1);
 
-    // 初始化 UserDomain (会载入自带的 sql 并订阅通知频道)
-    UserDomain.initInject(Promise.resolve(manager));
-    await UserDomain.inited;
+    // 初始化 UserDataStore (会载入自带的 sql 并订阅通知频道)
+    UserDataStore.initInject(Promise.resolve(manager));
+    await UserDataStore.inited;
 
     // 清理测试数据
-    await manager.client.query(`DELETE FROM user_data`);
-    await manager.client.query(`DELETE FROM lamda_client_thread`);
+    await manager.client.query(`DELETE FROM user_domain.user_data`);
+    await manager.client.query(`DELETE FROM user_domain.lamda_client_thread`);
 
     return manager;
 };
@@ -55,8 +54,8 @@ export const setupTestDb = async (): Promise<DBManager> => {
 export const teardownTestDb = async (manager: DBManager | undefined) => {
     try {
         if (manager) {
-            await manager.client.query(`DELETE FROM user_data`);
-            await manager.client.query(`DELETE FROM lamda_client_thread`);
+            await manager.client.query(`DELETE FROM user_domain.user_data`);
+            await manager.client.query(`DELETE FROM user_domain.lamda_client_thread`);
             // 关闭数据库连接
             await manager.stop();
         }

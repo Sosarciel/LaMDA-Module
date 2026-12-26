@@ -5,7 +5,7 @@ import type { JObject } from "@zwa73/utils";
 import { PG_PORT } from "@/src/Constant";
 
 
-/**测试用默认参数表结构 */
+/**测试用默认聊天参数结构 */
 export type TestParams = {
     model_name: string;
     max_hist_length: number;
@@ -14,8 +14,14 @@ export type TestParams = {
 
 /**测试用 UserData 扩展字段 */
 export type TestUserDataExt = {
-    /**默认参数表 */
-    params_table?:Partial<TestParams>;
+    /**扩展轻量字段 */
+    u_light: {
+        test_light?: string;
+    };
+    /**扩展重量字段 */
+    u_heavy: {
+        test_heavy?: number;
+    };
 };
 
 /**设置测试数据库 */
@@ -40,6 +46,7 @@ export const setupTestDb = async (): Promise<DBManager> => {
 
     // 清理测试数据
     await manager.client.query(`DELETE FROM user_data`);
+    await manager.client.query(`DELETE FROM lamda_client_thread`);
 
     return manager;
 };
@@ -49,6 +56,7 @@ export const teardownTestDb = async (manager: DBManager | undefined) => {
     try {
         if (manager) {
             await manager.client.query(`DELETE FROM user_data`);
+            await manager.client.query(`DELETE FROM lamda_client_thread`);
             // 关闭数据库连接
             await manager.stop();
         }

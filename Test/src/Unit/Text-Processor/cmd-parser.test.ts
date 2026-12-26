@@ -25,6 +25,24 @@ describe('CmdParser', () => {
                     key1: 'value"with"quotes'
                 });
             });
+
+            it('1.1.4 应将换行、tab 等空白字符作为分隔符', () => {
+                const result = CmdParser.parseOption('key1=value1\nkey2=value2\tkey3=value3\r\nkey4=value4');
+                expect(result).toEqual({
+                    key1: 'value1',
+                    key2: 'value2',
+                    key3: 'value3',
+                    key4: 'value4'
+                });
+            });
+
+            it('1.1.5 应保留引号内的换行与空白', () => {
+                const result = CmdParser.parseOption('hint="line1\nline2  tab\there"\nmodel_name=GPT4Chat');
+                expect(result).toEqual({
+                    hint: 'line1\nline2  tab\there',
+                    model_name: 'GPT4Chat'
+                });
+            });
         });
 
         describe('1.2 边界情况', () => {
@@ -66,6 +84,16 @@ describe('CmdParser', () => {
                     args: ['test', 'arg1', 'arg2'],
                     mainArg: '',
                     rawArg: 'arg1 arg2'
+                });
+            });
+
+            it('2.1.3b 应将换行、tab 等空白字符作为参数分隔符', () => {
+                const result = CmdParser.parseCmd({ message: 'cmd:test arg1\narg2\targ3;;' });
+                expect(result).toEqual({
+                    command: 'test',
+                    args: ['test', 'arg1', 'arg2', 'arg3'],
+                    mainArg: '',
+                    rawArg: 'arg1\narg2\targ3'
                 });
             });
 

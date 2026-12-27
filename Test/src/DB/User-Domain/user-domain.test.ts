@@ -58,20 +58,21 @@ describe("User-Domain 用户数据 测试", () => {
         await UserDataStore.insertUserData<UserModelExt>({
             data: {
                 user_id   : userId,
-                light_data: { user_name: "待删除", in_private_chat: true },
+                light_data: { user_name: "待删除" },
+                heavy_data: { default_chat_param: { model_name: "GPT4Chat" } },
             },
         });
 
         const ud = await UserModel.loadOrCreate(userId);
-        expect(ud.getInPrivateChat()).toBe(true);
+        expect(ud.getUserName()).toBe("待删除");
 
-        await ud.updateData({ in_private_chat: undefined });
+        await ud.updateData({ user_name: undefined });
         await sleep(100);
 
         const after = await manager.client.query(
             `SELECT data FROM user_domain.user_data WHERE data->>'user_id' = $1;`, [userId]);
-        expect("in_private_chat" in (after.rows[0].data.light_data ?? {})).toBe(false);
-        expect(after.rows[0].data.light_data.user_name).toBe("待删除");
+        expect("user_name" in (after.rows[0].data.light_data ?? {})).toBe(false);
+        expect(after.rows[0].data.heavy_data.default_chat_param).toEqual({ model_name: "GPT4Chat" });
     });
 
     test("5. UserModel.loadOrCreate 应能创建并读取实体", async () => {

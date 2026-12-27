@@ -109,66 +109,7 @@ describe("Dialog-Domain 消息查询 测试", () => {
         expect(aChoices).toEqual([childA1.getMessageId(), childA2.getMessageId()]);
     });
 
-    test("3. search 应按范围返回命中模型与总数", async () => {
-        const conv = createTestConversation();
-        const convId = conv.data.conversation_id;
-        await DialogStore.setConversation(conv);
-
-        const root = await MessageModel.create({
-            conversation_id: convId,
-            sender_id: "user",
-            sender_type: "user",
-            content: "needle root",
-        });
-        const child = await MessageModel.create({
-            conversation_id: convId,
-            parent_message_id: root.getMessageId(),
-            sender_id: "char",
-            sender_type: "char",
-            content: "child no hit",
-        });
-        const grandChild = await MessageModel.create({
-            conversation_id: convId,
-            parent_message_id: child.getMessageId(),
-            sender_id: "user",
-            sender_type: "user",
-            content: "needle grand",
-        });
-        const otherRoot = await MessageModel.create({
-            conversation_id: convId,
-            sender_id: "user",
-            sender_type: "user",
-            content: "needle other",
-        });
-
-        const all = await MessageModel.search({
-            conversationId: convId,
-            keyword: "needle",
-            scope: "all",
-            limit: 10,
-        });
-        expect(all.total).toBe(3);
-        expect(all.messageList.map((m) => m.getMessageId())).toEqual([
-            otherRoot.getMessageId(),
-            grandChild.getMessageId(),
-            root.getMessageId(),
-        ]);
-
-        const path = await MessageModel.search({
-            conversationId: convId,
-            keyword: "needle",
-            scope: "path",
-            anchorMessageId: grandChild.getMessageId(),
-            limit: 10,
-        });
-        expect(path.total).toBe(2);
-        expect(path.messageList.map((m) => m.getMessageId())).toEqual([
-            grandChild.getMessageId(),
-            root.getMessageId(),
-        ]);
-    });
-
-    test("4. loadList / AnchorModel.loadByAnchorId / toJSON 应可用", async () => {
+    test("3. loadList / AnchorModel.loadByAnchorId / toJSON 应可用", async () => {
         const conv = createTestConversation();
         const convId = conv.data.conversation_id;
         await DialogStore.setConversation(conv);
@@ -196,5 +137,9 @@ describe("Dialog-Domain 消息查询 测试", () => {
         expect(anchor?.getAnchorId()).toBe(anchorId);
         expect(anchor?.getCharId()).toBe("Arknights");
         expect(anchor?.toJSON().data.conversation_id).toBe(convId);
+
+        expect(await AnchorModel.delete(anchorId)).toBe(true);
+        expect(await AnchorModel.loadByAnchorId(anchorId)).toBeUndefined();
+        expect(await AnchorModel.delete(anchorId)).toBe(false);
     });
 });

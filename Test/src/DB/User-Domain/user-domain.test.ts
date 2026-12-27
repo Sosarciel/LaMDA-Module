@@ -315,4 +315,18 @@ describe("User-Domain 用户数据 测试", () => {
         const result = await manager.client.query(`SELECT user_domain.get_operation_channel_name() AS channel;`);
         expect(result.rows[0].channel).toBe("user_domain_operation");
     });
+
+    test("18. UserModel.delete 应删除用户数据并清理缓存", async () => {
+        const userId = "udtest-model-del";
+        const user = await UserModel.loadOrCreate(userId);
+        await user.updateData({ user_name: "待删除模型" });
+        const cacheKey = DBCacheKH.getUserDataKey(userId);
+        expect(DBCache.hasCache(cacheKey)).toBe(true);
+
+        expect(await UserModel.delete(userId)).toBe(true);
+        expect(await UserDataStore.getUserData(userId)).toBeUndefined();
+        expect(DBCache.hasCache(cacheKey)).toBe(false);
+        // 重复删除应返回 false 而不是抛错
+        expect(await UserDataStore.deleteUserData(userId)).toBe(false);
+    });
 });

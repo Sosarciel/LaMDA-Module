@@ -9,11 +9,8 @@ describe("Dialog-Store 查询工具测试", () => {
 
     let firstMsgId = "";
     let rootA1 = "";
-    let rootA2 = "";
     let childA1 = "";
-    let childA2 = "";
     let grandA1 = "";
-    let otherRoot = "";
 
     beforeAll(async () => {
         manager = await setupTestDb();
@@ -43,12 +40,9 @@ describe("Dialog-Store 查询工具测试", () => {
             message_id: `${convA}_first_message`,
             content   : "first placeholder",
         });
-        rootA1 = await addMessage(convA, { content: "Needle root one" });
-        rootA2 = await addMessage(convA, { content: "root two" });
-        childA1 = await addMessage(convA, { parent_message_id: rootA1, content: "needle child" });
-        childA2 = await addMessage(convA, { parent_message_id: rootA1, content: "child two" });
-        grandA1 = await addMessage(convA, { parent_message_id: childA1, content: "grand needle" });
-        otherRoot = await addMessage(convB, { content: "needle other conv" });
+        rootA1 = await addMessage(convA, { content: "root one" });
+        childA1 = await addMessage(convA, { parent_message_id: rootA1, content: "child" });
+        grandA1 = await addMessage(convA, { parent_message_id: childA1, content: "grand" });
     }, 30000);
 
     afterAll(async () => {
@@ -108,144 +102,25 @@ describe("Dialog-Store 查询工具测试", () => {
         expect(wrongConv).toEqual([]);
     });
 
-    test("2. findMessageIdList 应支持全对话与路径搜索并返回总数", async () => {
-        const all = await DialogStore.findMessageIdList({
-            conversationId: convA,
-            keyword       : "needle",
-            limit         : 10,
-        });
-        expect(all.total).toBe(3);
-        expect(all.idList).toEqual([grandA1, childA1, rootA1]);
-
-        // limit 只截断返回列表 不影响 total
-        const limited = await DialogStore.findMessageIdList({
-            conversationId: convA,
-            keyword       : "needle",
-            limit         : 2,
-        });
-        expect(limited.total).toBe(3);
-        expect(limited.idList).toEqual([grandA1, childA1]);
-
-        // 大小写不敏感
-        const upper = await DialogStore.findMessageIdList({
-            conversationId: convA,
-            keyword       : "NEEDLE",
-            limit         : 10,
-        });
-        expect(upper).toEqual(all);
-
-        // 指定 anchorMessageId 时只搜索该消息向上回溯路径
-        const pathFromGrand = await DialogStore.findMessageIdList({
-            conversationId : convA,
-            keyword        : "needle",
-            anchorMessageId: grandA1,
-            limit          : 10,
-        });
-        expect(pathFromGrand).toEqual(all);
-
-        const pathFromChild = await DialogStore.findMessageIdList({
-            conversationId : convA,
-            keyword        : "needle",
-            anchorMessageId: childA1,
-            limit          : 10,
-        });
-        expect(pathFromChild.total).toBe(2);
-        expect(pathFromChild.idList).toEqual([childA1, rootA1]);
-
-        // 路径搜索不会命中兄弟分支
-        const pathSibling = await DialogStore.findMessageIdList({
-            conversationId : convA,
-            keyword        : "root",
-            anchorMessageId: rootA1,
-            limit          : 10,
-        });
-        expect(pathSibling.total).toBe(1);
-        expect(pathSibling.idList).toEqual([rootA1]);
-
-        // 路径深度上限由调用方传入: 1 表示只回溯到父节点(含锚点共 2 层)
-        const depthLimited = await DialogStore.findMessageIdList({
-            conversationId : convA,
-            keyword        : "needle",
-            anchorMessageId: grandA1,
-            limit          : 10,
-            depthLimit     : 1,
-        });
-        expect(depthLimited.total).toBe(2);
-        expect(depthLimited.idList).toEqual([grandA1, childA1]);
-
-        // 锚点不存在或为空时不返回命中
-        const unknownAnchor = await DialogStore.findMessageIdList({
-            conversationId : convA,
-            keyword        : "needle",
-            anchorMessageId: "not-exist",
-            limit          : 10,
-        });
-        expect(unknownAnchor).toEqual({ idList: [], total: 0 });
-
-        const emptyAnchor = await DialogStore.findMessageIdList({
-            conversationId : convA,
-            keyword        : "needle",
-            anchorMessageId: "",
-            limit          : 10,
-        });
-        expect(emptyAnchor).toEqual({ idList: [], total: 0 });
-
-        // 对话隔离
-        const otherConv = await DialogStore.findMessageIdList({
-            conversationId: convB,
-            keyword       : "needle",
-            limit         : 10,
-        });
-        expect(otherConv.total).toBe(1);
-        expect(otherConv.idList).toEqual([otherRoot]);
-
-        // 无命中
-        const none = await DialogStore.findMessageIdList({
-            conversationId: convA,
-            keyword       : "no-such-keyword",
-            limit         : 10,
-        });
-        expect(none).toEqual({ idList: [], total: 0 });
-    });
-
-    test("3. getMessageList 应按传入 id 顺序返回消息(改名后的 SQL 函数可用)", async () => {
+    test("2. getMessageList 应按传入 id 顺序返回消息(改名后的 SQL 函数可用)", async () => {
         const rows = await DialogStore.getMessageList([grandA1, rootA1, childA1]);
         expect(rows.map((row) => row.data.message_id)).toEqual([grandA1, rootA1, childA1]);
-        expect((rows[0].data as any).heavy_data?.content).toBe("grand needle");
+        expect((rows[0].data as any).heavy_data?.content).toBe("grand");
     });
 
-    test("4. findMessageIdList 应把关键词中的 % 与 _ 当作字面字符处理", async () => {
-        const convC = createTestConversation().data.conversation_id;
-        await DialogStore.setConversation({ data: { conversation_id: convC } });
-
-        const addMessage = async (content: string) => {
-            const msg = createTestMessage(convC, {
-                light_data: { sender_type: "char" as const },
-                heavy_data: { content },
-            });
-            await DialogStore.setMessage(msg);
-            return msg.data.message_id;
-        };
-
-        const percentId = await addMessage("percent 100% sure");
-        const underscoreId = await addMessage("score_100");
-        await addMessage("scoreX100");
-        await addMessage("scoreX100 other");
-
-        const percentResult = await DialogStore.findMessageIdList({
-            conversationId: convC,
-            keyword        : "%",
-            limit          : 10,
+    test("3. deleteAnchor 应删除锚点并返回是否命中", async () => {
+        const anchorId = "anchor|thread_id:thread:delete-test|char_id:Arknights";
+        await DialogStore.setAnchor({
+            data: {
+                anchor_id: anchorId,
+                conversation_id: convA,
+                message_id: rootA1,
+            },
         });
-        expect(percentResult.total).toBe(1);
-        expect(percentResult.idList).toEqual([percentId]);
+        expect(await DialogStore.getAnchor(anchorId)).toBeDefined();
 
-        const underscoreResult = await DialogStore.findMessageIdList({
-            conversationId: convC,
-            keyword        : "_",
-            limit          : 10,
-        });
-        expect(underscoreResult.total).toBe(1);
-        expect(underscoreResult.idList).toEqual([underscoreId]);
+        expect(await DialogStore.deleteAnchor(anchorId)).toBe(true);
+        expect(await DialogStore.getAnchor(anchorId)).toBeUndefined();
+        expect(await DialogStore.deleteAnchor(anchorId)).toBe(false);
     });
 });

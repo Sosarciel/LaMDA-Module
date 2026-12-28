@@ -1,6 +1,6 @@
 import { DBManager } from "@sosraciel-lamda/postgresql-manager";
 import { DialogStore } from "@sosraciel-lamda/dialog-store";
-import { DialogQueryHelper, MessageModel } from "@sosraciel-lamda/dialog-domain";
+import { DialogQueryHelper, FirstModel, MessageModel } from "@sosraciel-lamda/dialog-domain";
 import { createTestConversation, setupTestDb, teardownTestDb } from "./Util";
 
 describe("Dialog-Domain DialogQueryHelper 测试", () => {
@@ -484,5 +484,51 @@ describe("Dialog-Domain DialogQueryHelper 测试", () => {
             messageId: children[0].getMessageId(),
         });
         expect(leaf).toEqual({ total: 0 });
+    });
+
+    test("8. 首条虚拟消息的分支查询应按根消息层处理", async () => {
+        const conv = createTestConversation();
+        const convId = conv.data.conversation_id;
+        await DialogStore.setConversation(conv);
+        const firstMessageId = `${convId}_first_message`;
+
+        const rootA = await MessageModel.create({
+            conversation_id: convId,
+            sender_id: "user",
+            sender_type: "user",
+            content: "root A",
+        });
+        const rootB = await MessageModel.create({
+            conversation_id: convId,
+            sender_id: "user",
+            sender_type: "user",
+            content: "root B",
+        });
+
+        const children = await DialogQueryHelper.loadChildrenBlock({
+            convId: convId,
+            parentId: firstMessageId,
+            index: 1,
+            limit: 10,
+        });
+        expect(children.parentId).toBe(firstMessageId);
+        expect(children.total).toBe(2);
+        expect(children.messageList.map((m) => m.getMessageId())).toEqual([
+            rootA.getMessageId(),
+            rootB.getMessageId(),
+        ]);
+        expect(children.info).toEqual({
+            [rootA.getMessageId()]: { index: 0, total: 2 },
+            [rootB.getMessageId()]: { index: 1, total: 2 },
+        });
+        expect(FirstModel.isFirstMessageId(convId, firstMessageId)).toBe(true);
+        expect(FirstModel.isFirstMessageId(convId, rootA.getMessageId())).toBe(false);
+
+        const branchInfo = await DialogQueryHelper.loadMessageBranchInfo({
+            convId: convId,
+            messageId: firstMessageId,
+            nextMessageId: rootB.getMessageId(),
+        });
+        expect(branchInfo).toEqual({ index: 1, total: 2 });
     });
 });

@@ -38,6 +38,21 @@ describe("User-Domain 用户数据 测试", () => {
         expect(row?.data.light_data?.user_name).toBe("张三");
     });
 
+    test("2-1. 用户密码存于重数据且可通过 load 读取", async () => {
+        const userId = "udtest-password";
+        expect(await UserModel.load(userId)).toBeUndefined();
+        const ud = await UserModel.loadOrCreate(userId);
+        await ud.updateData({ user_name: userId, password: "secret" });
+
+        const loaded = await UserModel.load(userId);
+        expect(loaded?.getUserName()).toBe(userId);
+        expect(loaded?.getPassword()).toBe("secret");
+        const db = await manager.client.query(
+            `SELECT data FROM user_domain.user_data WHERE data->>'user_id' = $1;`, [userId]);
+        expect(db.rows[0].data.light_data.user_name).toBe(userId);
+        expect(db.rows[0].data.heavy_data.password).toBe("secret");
+    });
+
     test("3. 写入后应建立缓存, 且缓存与数据库一致", async () => {
         const userId = "udtest-cache";
         await UserDataStore.insertUserData<UserModelExt>({
@@ -158,18 +173,21 @@ describe("User-Domain 用户数据 测试", () => {
 
         await thread.updateData({
             anchor_id         : "anchor|thread_id:thread:udtest-thread|char_id:Akaset",
+            char_id           : "Akaset",
             title             : "测试标题",
             default_chat_param: "n=1\nmax_tokens=100",
         });
 
         const loaded = await LamdaClientThreadModel.load(threadId);
         expect(loaded?.getAnchorId()).toBe("anchor|thread_id:thread:udtest-thread|char_id:Akaset");
+        expect(loaded?.getCharId()).toBe("Akaset");
         expect(loaded?.getTitle()).toBe("测试标题");
         expect(loaded?.getDefaultChatParam()).toBe("n=1\nmax_tokens=100");
 
         const db = await manager.client.query(
             `SELECT data FROM user_domain.lamda_client_thread WHERE data->>'thread_id' = $1;`, [threadId]);
         expect(db.rows[0].data.light_data.anchor_id).toBeDefined();
+        expect(db.rows[0].data.light_data.char_id).toBe("Akaset");
         expect(db.rows[0].data.light_data.title).toBe("测试标题");
         expect(db.rows[0].data.light_data.default_chat_param).toBeUndefined();
         expect(db.rows[0].data.heavy_data.default_chat_param).toBe("n=1\nmax_tokens=100");

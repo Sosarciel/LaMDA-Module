@@ -135,7 +135,6 @@ describe("Dialog-Domain 消息查询 测试", () => {
         });
         const anchor = await AnchorModel.loadByAnchorId(anchorId);
         expect(anchor?.getAnchorId()).toBe(anchorId);
-        expect(anchor?.getCharId()).toBe("Arknights");
         expect(anchor?.toJSON().data.conversation_id).toBe(convId);
 
         expect(await AnchorModel.delete(anchorId)).toBe(true);

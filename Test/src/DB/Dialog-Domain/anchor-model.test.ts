@@ -1,5 +1,5 @@
 import { DBManager } from "@sosraciel-lamda/postgresql-manager";
-import { AnchorModel, ConversationModel, genAnchorId, parseAnchorId, genStatusString, parseStatusString } from "@sosraciel-lamda/dialog-domain";
+import { AnchorModel, ConversationModel, genAnchorId, genUidAnchorId, genStatusString, parseStatusString } from "@sosraciel-lamda/dialog-domain";
 import { setupTestDb, teardownTestDb, createTestScene } from "./Util";
 
 describe("Dialog-Domain AnchorModel 测试", () => {
@@ -13,23 +13,20 @@ describe("Dialog-Domain AnchorModel 测试", () => {
         await teardownTestDb(manager);
     }, 30000);
 
-    test("38. 应成功生成和解析锚点ID", async () => {
+    test("38. 应成功生成平台锚点ID与不透明 uid 锚点ID", async () => {
         const threadId = "thread:12345";
         const charId = "char:test-char";
 
-        // 生成锚点ID
+        // 平台创建入口(第三方平台使用)
         const anchorId = genAnchorId(threadId, charId);
         expect(anchorId).toBe(`anchor|thread_id:${threadId}|char_id:${charId}`);
 
-        // 解析锚点ID
-        const parsed = parseAnchorId(anchorId);
-        expect(parsed).toBeDefined();
-        expect(parsed?.threadId).toBe(threadId);
-        expect(parsed?.charId).toBe(charId);
-
-        // 测试无效锚点ID
-        const invalidParsed = parseAnchorId("invalid-id");
-        expect(invalidParsed).toBeUndefined();
+        // 专用客户端使用的不透明锚点ID
+        const uidAnchorId = genUidAnchorId();
+        expect(uidAnchorId).toMatch(/^uuid_anchor\|[0-9a-f-]+$/i);
+        expect(uidAnchorId).not.toContain(threadId);
+        expect(uidAnchorId).not.toContain(charId);
+        expect(genUidAnchorId()).not.toBe(uidAnchorId);
     });
 
     test("39. 应成功生成和解析状态字符串", async () => {
@@ -61,16 +58,23 @@ describe("Dialog-Domain AnchorModel 测试", () => {
         // 创建锚点
         const anchorModel = await AnchorModel.create(threadId, charId);
         expect(anchorModel).toBeDefined();
-        expect(anchorModel.getThreadId()).toBe(threadId);
-        expect(anchorModel.getCharId()).toBe(charId);
+        expect(anchorModel.getAnchorId()).toBe(genAnchorId(threadId, charId));
         expect(anchorModel.getConversationId()).toBeUndefined();
         expect(anchorModel.getMessageId()).toBeUndefined();
 
         // 加载锚点
         const loadedModel = await AnchorModel.load(threadId, charId);
         expect(loadedModel).toBeDefined();
-        expect(loadedModel?.getThreadId()).toBe(threadId);
-        expect(loadedModel?.getCharId()).toBe(charId);
+        expect(loadedModel?.getAnchorId()).toBe(anchorModel.getAnchorId());
+    });
+
+    test("40-1. 应支持按不透明 anchorId 创建与加载 uid anchor", async () => {
+        const anchorId = genUidAnchorId();
+        const created = await AnchorModel.loadOrCreateByAnchorId(anchorId);
+        expect(created.getAnchorId()).toBe(anchorId);
+        const loaded = await AnchorModel.loadByAnchorId(anchorId);
+        expect(loaded?.getAnchorId()).toBe(anchorId);
+        expect(await AnchorModel.delete(anchorId)).toBe(true);
     });
 
     test("41. 应成功使用loadOrCreate", async () => {

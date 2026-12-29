@@ -4,7 +4,7 @@ import type { ConversationStruct, MessageStruct } from "@sosraciel-lamda/dialog-
 import { ConversationModel, MessageModel, FirstModel, DialogHelper, AnchorModel } from "@sosraciel-lamda/dialog-domain";
 import type { DialogMessageData } from "@sosraciel-lamda/dialog-domain";
 import type { ConversationHeavyData, MessageModelExt, ConversationModelExt } from "@sosraciel-lamda/dialog-domain";
-import { genAnchorId, parseAnchorId, genStatusString, parseStatusString } from "@sosraciel-lamda/dialog-domain";
+import { genAnchorId, genStatusString, parseStatusString } from "@sosraciel-lamda/dialog-domain";
 import { sleep, UtilFunc } from "@zwa73/utils";
 import { DBCache } from "@sosraciel-lamda/dialog-store/dist/DBCache";
 import { PG_PORT } from "@/src/Constant";

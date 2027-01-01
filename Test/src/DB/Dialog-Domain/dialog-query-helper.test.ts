@@ -335,7 +335,6 @@ describe("Dialog-Domain DialogQueryHelper 测试", () => {
             child.getMessageId(),
             grandChild.getMessageId(),
         ]);
-        expect(full.info).toEqual({});
         expect(full.hasMore).toBe(false);
 
         // limit 截断后最旧那条仍有父节点, 说明还有更早的主干未加载

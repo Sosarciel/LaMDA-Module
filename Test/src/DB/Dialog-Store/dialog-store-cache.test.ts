@@ -446,6 +446,32 @@ describe("Dialog-Store 缓存同步 测试", () => {
         });
     });
 
+    describe("消息读取缓存回填测试", () => {
+        test("1. getMessageList 未命中查询后应把结果写回消息缓存", async () => {
+            const testConversation = createTestConversation();
+            await DialogStore.setConversation(testConversation);
+            const conversationId = testConversation.data.conversation_id;
+
+            const message1 = createTestMessage(conversationId, { heavy_data: { content: "cache me 1" } });
+            const message2 = createTestMessage(conversationId, { heavy_data: { content: "cache me 2" } });
+            await DialogStore.setMessage(message1);
+            await DialogStore.setMessage(message2);
+
+            const key1 = DBCacheKH.getMessageKey(message1.data.message_id);
+            const key2 = DBCacheKH.getMessageKey(message2.data.message_id);
+            // 模拟读取进程本地缓存为空(消息由其他进程写入或缓存刚重建)
+            DBCache.removeCache(key1);
+            DBCache.removeCache(key2);
+
+            const rows = await DialogStore.getMessageList([message1.data.message_id, message2.data.message_id]);
+            expect(rows.map((row) => row.data.message_id)).toEqual([message1.data.message_id, message2.data.message_id]);
+            expect(DBCache.hasCache(key1)).toBe(true);
+            expect(DBCache.hasCache(key2)).toBe(true);
+            const cached1 = DBCache.peekCache(key1) as MessageStruct<TestMessageExt> | undefined;
+            expect(cached1?.data.heavy_data?.content).toBe("cache me 1");
+        });
+    });
+
     describe("时间戳缓存同步测试", () => {
         test("14. 本地 set 后 updated_at 立即可用, 数据库通知到达后被校准", async () => {
             const testConversation = createTestConversation<TestConversationExt>({
